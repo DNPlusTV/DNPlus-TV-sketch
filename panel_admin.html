@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DNPlus TV · Panel</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --panel: #121826; --card: #182032;
+      --border: #28344f; --accent: #00d084; --text: #f3f6fc; --muted: #9aa7bd;
+    }
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; }
+    .box { max-width: 720px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+    h1 { margin: 0; font-size: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    input, textarea { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13px; }
+    textarea { min-height: 110px; font-family: monospace; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, a.btn { padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 700; font-size: 13px; cursor: pointer; text-decoration: none; }
+    button.primary { background: var(--accent); color: #06110c; border-color: var(--accent); }
+    .status { font-size: 12px; color: var(--accent); min-height: 18px; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>Panel DNPlus TV</h1>
+    <div class="grid">
+      <div><label>Host Xtream</label><input id="host" value="http://31.43.191.125:8080" /></div>
+      <div><label>Usuario</label><input id="user" value="vip71776376544" /></div>
+      <div><label>Contraseña</label><input id="pass" value="1c8d90129162" /></div>
+      <div><label>WhatsApp (sin +)</label><input id="whatsapp" value="595992536184" /></div>
+      <div><label>Telegram URL</label><input id="telegram" value="https://t.me/dnplus_tv" /></div>
+      <div>
+        <label>Filtro de idioma</label>
+        <select id="skipEnglish">
+          <option value="true" selected>Todo menos inglés</option>
+          <option value="false">Mostrar todo</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="primary" id="saveBtn" type="button">Guardar en app</button>
+      <button id="exportBtn" type="button">Generar JSON</button>
+      <a class="btn" id="openAppBtn" href="pantalla_prin.html">Abrir app</a>
+    </div>
+
+    <label>Configuración lista para enviar / pegar</label>
+    <textarea id="jsonOut" readonly></textarea>
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const KEY = "dnplus_active_config_v1";
+    const els = ["host", "user", "pass", "whatsapp", "telegram", "skipEnglish"].reduce((acc, id) => {
+      acc[id] = document.getElementById(id);
+      return acc;
+    }, {});
+    const jsonOut = document.getElementById("jsonOut");
+    const status = document.getElementById("status");
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
+      Object.keys(els).forEach(k => {
+        if (saved[k] !== undefined) els[k].value = String(saved[k]);
+      });
+    } catch (_) {}
+
+    function readCfg() {
+      return {
+        host: els.host.value.trim(),
+        user: els.user.value.trim(),
+        pass: els.pass.value.trim(),
+        whatsapp: els.whatsapp.value.trim(),
+        telegram: els.telegram.value.trim(),
+        skipEnglish: els.skipEnglish.value === "true"
+      };
+    }
+
+    document.getElementById("saveBtn").onclick = () => {
+      const cfg = readCfg();
+      localStorage.setItem(KEY, JSON.stringify(cfg));
+      jsonOut.value = JSON.stringify(cfg, null, 2);
+      status.textContent = "Guardado en el navegador / WebView.";
+    };
+
+    document.getElementById("exportBtn").onclick = async () => {
+      const txt = JSON.stringify(readCfg(), null, 2);
+      jsonOut.value = txt;
+      try { await navigator.clipboard.writeText(txt); status.textContent = "JSON copiado."; }
+      catch (_) { status.textContent = "JSON listo para copiar."; }
+    };
+  </script>
+</body>
+</html>
