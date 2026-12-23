@@ -12,7 +12,7 @@
     }
     * { box-sizing: border-box; font-family: system-ui, sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; }
-    .box { max-width: 820px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+    .box { max-width: 840px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
     h1, h2 { margin: 0; font-size: 18px; }
     h2 { font-size: 15px; color: #cbd5e1; }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
@@ -26,17 +26,10 @@
     button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #fca5a5; }
     .status { font-size: 12px; color: var(--accent); min-height: 18px; }
     .divider { border-top: 1px solid var(--border); margin: 4px 0; }
-    .m3u-list { display: grid; gap: 8px; max-height: 460px; overflow-y: auto; padding-right: 2px; }
-    .m3u-item {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 10px;
-      display: grid;
-      gap: 8px;
-    }
+    .m3u-list { display: grid; gap: 8px; max-height: 480px; overflow-y: auto; padding-right: 2px; }
+    .m3u-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
     .m3u-item.excluded { opacity: 0.55; border-color: rgba(239, 68, 68, 0.45); }
-    .m3u-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+    .m3u-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
     .m3u-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
     .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; background: rgba(0, 208, 132, 0.15); color: var(--accent); }
     .pill.off { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
@@ -64,10 +57,10 @@
     <div class="row">
       <button class="primary" id="saveBtn" type="button">Guardar en app</button>
       <button id="exportBtn" type="button">Generar JSON</button>
-      <a class="btn" id="openAppBtn" href="pantalla_prin.html">Abrir app</a>
+      <a class="btn" id="openAppBtn" href="tv_dnplus_espectadores.html" target="_blank" rel="noopener">Abrir espectadores</a>
     </div>
 
-    <label>Configuración lista para enviar / pegar</label>
+    <label>Configuración / Payload sincronizado</label>
     <textarea id="jsonOut" readonly></textarea>
     <div class="status" id="status"></div>
 
@@ -87,7 +80,7 @@
       </div>
       <div>
         <label>Buscar canal o URL</label>
-        <input id="m3uSearch" placeholder="Ej. Telefe, Novelas, .m3u8" />
+        <input id="m3uSearch" placeholder="Ej. Telefe, Novelas, workers.dev" />
       </div>
     </div>
 
@@ -125,17 +118,24 @@
     const bc = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel(SYNC_CHANNEL) : null;
     let m3uItems = [];
 
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
-      Object.keys(els).forEach(k => {
-        if (saved[k] !== undefined) els[k].value = String(saved[k]);
-      });
-    } catch (_) {}
+    function safeJsonParse(raw, fallback) {
+      try { return JSON.parse(raw); } catch (_) { return fallback; }
+    }
 
-    try {
-      const savedM3u = JSON.parse(localStorage.getItem(M3U_CURATED_KEY) || "[]");
-      if (Array.isArray(savedM3u)) m3uItems = savedM3u;
-    } catch (_) {}
+    function detectSec(category, name, url) {
+      const hay = `${category || ""} ${name || ""} ${url || ""}`.toLowerCase();
+      if (/peli|cine|movie|film|vod|películas/.test(hay)) return "vod";
+      if (/serie|temp|animad|novela|telenovela/.test(hay)) return "series";
+      return "live";
+    }
+
+    const savedCfg = safeJsonParse(localStorage.getItem(KEY) || "{}", {});
+    Object.keys(els).forEach(k => {
+      if (savedCfg[k] !== undefined) els[k].value = String(savedCfg[k]);
+    });
+
+    const savedM3u = safeJsonParse(localStorage.getItem(M3U_CURATED_KEY) || "[]", []);
+    if (Array.isArray(savedM3u)) m3uItems = savedM3u;
 
     function readCfg() {
       return {
@@ -148,11 +148,32 @@
       };
     }
 
+    function broadcastConfigAndItems(items) {
+      const payload = {
+        type: "DNPLUS_FILME_SYNC",
+        config: readCfg(),
+        items: items,
+        ts: Date.now()
+      };
+      try {
+        localStorage.setItem(KEY, JSON.stringify(payload.config));
+        localStorage.setItem(VIEWER_KEY, JSON.stringify(items));
+        localStorage.setItem(BRIDGE_KEY, JSON.stringify(payload));
+      } catch (_) {}
+      if (bc) { try { bc.postMessage(payload); } catch (_) {} }
+      try {
+        if (window.opener && !window.opener.closed) window.opener.postMessage(payload, "*");
+        if (window.parent && window.parent !== window) window.parent.postMessage(payload, "*");
+      } catch (_) {}
+      return payload;
+    }
+
     document.getElementById("saveBtn").onclick = () => {
       const cfg = readCfg();
-      localStorage.setItem(KEY, JSON.stringify(cfg));
-      jsonOut.value = JSON.stringify(cfg, null, 2);
-      status.textContent = "Guardado en el navegador / WebView.";
+      const buenos = getActiveViewerItems();
+      const payload = broadcastConfigAndItems(buenos);
+      jsonOut.value = JSON.stringify(payload.config, null, 2);
+      status.textContent = `Config guardada y sincronizada (${buenos.length} canales activos).`;
     };
 
     document.getElementById("exportBtn").onclick = async () => {
@@ -202,10 +223,22 @@
       return out;
     }
 
-    function persistM3U() {
+    function persistOnlyStorage() {
       try { localStorage.setItem(M3U_CURATED_KEY, JSON.stringify(m3uItems)); } catch (_) {}
+      updateStats();
+    }
+
+    function persistAndRender() {
+      persistOnlyStorage();
       refreshCatFilter();
       renderM3UList();
+    }
+
+    function updateStats() {
+      const total = m3uItems.length;
+      const excludedCount = m3uItems.filter(x => x.excluded).length;
+      const activeCount = total - excludedCount;
+      m3uStatsEl.textContent = `Total: ${total} · Activos (buenos): ${activeCount} · Excluidos: ${excludedCount}`;
     }
 
     function refreshCatFilter() {
@@ -231,12 +264,32 @@
       });
     }
 
-    function renderM3UList() {
-      const total = m3uItems.length;
-      const excludedCount = m3uItems.filter(x => x.excluded).length;
-      const activeCount = total - excludedCount;
-      m3uStatsEl.textContent = `Total: ${total} · Activos (buenos): ${activeCount} · Excluidos: ${excludedCount}`;
+    function getActiveViewerItems() {
+      const seen = new Set();
+      const out = [];
+      for (const it of m3uItems) {
+        const url = String(it.url || "").trim();
+        if (it.excluded || !/^https?:\/\//i.test(url)) continue;
+        const key = `${String(it.name || "").toLowerCase()}|${url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const cat = String(it.category || "General").trim() || "General";
+        out.push({
+          titulo: it.name,
+          name: it.name,
+          cat,
+          category: cat,
+          img: it.logo || "",
+          logo: it.logo || "",
+          url,
+          sec: detectSec(cat, it.name, url)
+        });
+      }
+      return out;
+    }
 
+    function renderM3UList() {
+      updateStats();
       const visible = getFilteredItems();
       m3uListEl.innerHTML = "";
       if (!visible.length) {
@@ -261,7 +314,7 @@
         toggleBtn.textContent = item.excluded ? "Incluir" : "Excluir";
         toggleBtn.onclick = () => {
           item.excluded = !item.excluded;
-          persistM3U();
+          persistAndRender();
         };
 
         const delBtn = document.createElement("button");
@@ -270,7 +323,7 @@
         delBtn.textContent = "Quitar";
         delBtn.onclick = () => {
           m3uItems = m3uItems.filter(x => x.id !== item.id);
-          persistM3U();
+          persistAndRender();
         };
 
         actions.appendChild(toggleBtn);
@@ -280,30 +333,18 @@
         const fields = document.createElement("div");
         fields.className = "m3u-fields";
 
-        const nameInp = document.createElement("input");
-        nameInp.value = item.name;
-        nameInp.placeholder = "Nombre";
-        nameInp.onchange = () => { item.name = nameInp.value.trim() || "Canal"; persistM3U(); };
+        const makeInp = (val, ph, onCommit) => {
+          const inp = document.createElement("input");
+          inp.value = val;
+          inp.placeholder = ph;
+          inp.onchange = () => { onCommit(inp.value); persistOnlyStorage(); };
+          return inp;
+        };
 
-        const catInp = document.createElement("input");
-        catInp.value = item.category;
-        catInp.placeholder = "Categoría";
-        catInp.onchange = () => { item.category = catInp.value.trim() || "General"; persistM3U(); };
-
-        const logoInp = document.createElement("input");
-        logoInp.value = item.logo;
-        logoInp.placeholder = "URL logo";
-        logoInp.onchange = () => { item.logo = logoInp.value.trim(); persistM3U(); };
-
-        const urlInp = document.createElement("input");
-        urlInp.value = item.url;
-        urlInp.placeholder = "URL stream";
-        urlInp.onchange = () => { item.url = urlInp.value.trim(); persistM3U(); };
-
-        fields.appendChild(nameInp);
-        fields.appendChild(catInp);
-        fields.appendChild(logoInp);
-        fields.appendChild(urlInp);
+        fields.appendChild(makeInp(item.name, "Nombre", v => { item.name = v.trim() || "Canal"; }));
+        fields.appendChild(makeInp(item.category, "Categoría", v => { item.category = v.trim() || "General"; refreshCatFilter(); }));
+        fields.appendChild(makeInp(item.logo, "URL logo", v => { item.logo = v.trim(); }));
+        fields.appendChild(makeInp(item.url, "URL stream", v => { item.url = v.trim(); }));
 
         card.appendChild(head);
         card.appendChild(fields);
@@ -316,7 +357,7 @@
       if (!file) return;
       const text = await file.text();
       m3uItems = parseM3U(text);
-      persistM3U();
+      persistAndRender();
       status.textContent = `Cargados ${m3uItems.length} canales desde ${file.name}.`;
     };
 
@@ -328,7 +369,7 @@
       m3uItems.forEach(it => {
         if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = true;
       });
-      persistM3U();
+      persistAndRender();
       status.textContent = cat === "__ALL__" ? "Todas las categorías excluidas." : `Categoría "${cat}" excluida.`;
     };
 
@@ -337,50 +378,33 @@
       m3uItems.forEach(it => {
         if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = false;
       });
-      persistM3U();
+      persistAndRender();
       status.textContent = cat === "__ALL__" ? "Todas las categorías incluidas." : `Categoría "${cat}" incluida.`;
     };
 
     document.getElementById("removeExcludedBtn").onclick = () => {
       const before = m3uItems.length;
       m3uItems = m3uItems.filter(it => !it.excluded);
-      persistM3U();
+      persistAndRender();
       status.textContent = `Eliminados ${before - m3uItems.length} canales excluidos.`;
     };
 
     document.getElementById("syncM3uBtn").onclick = () => {
-      const buenos = m3uItems
-        .filter(it => !it.excluded && it.url)
-        .map(it => ({
-          titulo: it.name,
-          name: it.name,
-          cat: it.category || "en vivo",
-          category: it.category || "General",
-          img: it.logo || "",
-          logo: it.logo || "",
-          url: it.url
-        }));
-
-      const payload = { type: "DNPLUS_FILME_SYNC", items: buenos, ts: Date.now() };
-      try {
-        localStorage.setItem(M3U_CURATED_KEY, JSON.stringify(m3uItems));
-        localStorage.setItem(VIEWER_KEY, JSON.stringify(buenos));
-        localStorage.setItem(BRIDGE_KEY, JSON.stringify(payload));
-      } catch (_) {}
-      if (bc) { try { bc.postMessage(payload); } catch (_) {} }
+      const buenos = getActiveViewerItems();
+      broadcastConfigAndItems(buenos);
       jsonOut.value = JSON.stringify(buenos.slice(0, 20), null, 2);
       status.textContent = `Enviados ${buenos.length} canales buenos a Espectadores.`;
     };
 
     document.getElementById("exportM3uBtn").onclick = () => {
-      const buenos = m3uItems.filter(it => !it.excluded && it.url);
+      const buenos = getActiveViewerItems();
       if (!buenos.length) {
         status.textContent = "No hay canales activos para exportar.";
         return;
       }
       const lines = ["#EXTM3U"];
       buenos.forEach(it => {
-        lines.push(`#EXTINF:-1 tvg-logo="${it.logo || ""}" group-title="${it.category || "General"}",${it.name}`);
+        lines.push(`#EXTINF:-1 tvg-logo="${it.img || ""}" group-title="${it.category || "General"}",${it.name}`);
         lines.push(it.url);
       });
       const blob = new Blob([lines.join("\n") + "\n"], { type: "application/x-mpegURL;charset=utf-8" });
