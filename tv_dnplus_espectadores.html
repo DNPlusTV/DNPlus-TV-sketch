@@ -69,7 +69,16 @@
       position: relative; width: 100%; height: 170px;
       background: #000; border-radius: 12px; border: 1px solid var(--border); overflow: hidden;
     }
-    video { width: 100%; height: 100%; background: #000; display: block; object-fit: contain; }
+    video, .player-iframe {
+      width: 100%; height: 100%; background: #000; display: block; object-fit: contain; border: 0;
+    }
+    .player-iframe {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+    }
+    .player-iframe.active { display: block; }
 
     .fs-toggle-btn {
       position: absolute; right: 8px; bottom: 8px; z-index: 5;
@@ -358,6 +367,7 @@
     <div class="player-inner">
       <div id="playerStage" class="player-stage">
         <video id="player" controls autoplay playsinline></video>
+        <iframe id="playerIframe" class="player-iframe" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
         <button id="fsToggleBtn" class="fs-toggle-btn" type="button">⛶ TV</button>
         <div id="playerSplash" class="player-splash">
           <div class="dn-title">DNPlus TV</div>
@@ -422,16 +432,25 @@
   <script>
     (function () {
       const STORAGE_CFG = "dnplus_active_config_v1";
+      const VIEWER_ITEMS_KEY = "dnplus_filme_recibidos_v1";
+      const BRIDGE_KEY = "dnplus_filme_envio_bridge_v1";
+      const M3U_CURATED_KEY = "dnplus_panel_m3u_curated_v1";
+      const PANEL_CHANNELS_KEY = "dnplus_panel_channels_v2";
+      const SYNC_CHANNEL_NAME = "dnplus_filme_canal_v1";
       const REMOTE_CFG_URL = "";
 
       const DEFAULT_CFG = {
-        host: "http://31.43.191.125:8080",
-        user: "vip7151790513216",
-        pass: "8ae600c643bf",
+        host: "",
+        user: "",
+        pass: "",
         whatsapp: "595992536184",
         telegram: "https://t.me/dnplus_tv",
         skipEnglish: true
       };
+
+      const filmeBc = (typeof BroadcastChannel !== "undefined")
+        ? new BroadcastChannel(SYNC_CHANNEL_NAME)
+        : null;
 
       function isExternalAppUrl(rawUrl) {
         return /^(https?:\/\/)?(wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com|t\.me|telegram\.me|telegram\.dog)(\/|$|\?)/i.test(rawUrl)
@@ -505,6 +524,7 @@
       const contentArea = document.getElementById("contentArea");
       const errNote = document.getElementById("errNote");
       const player = document.getElementById("player");
+      const playerIframe = document.getElementById("playerIframe");
       const playerSplash = document.getElementById("playerSplash");
       const playerLoading = document.getElementById("playerLoading");
       const loadingText = document.getElementById("loadingText");
@@ -531,6 +551,7 @@
       const hudSyncBtn = document.getElementById("hudSyncBtn");
 
       let hls = null;
+      let fallbackTimer = null;
       let syncInFlight = false;
       let currentGroups = [];
       let chromeTimer = null;
@@ -538,7 +559,17 @@
       function authSignature(c) { return `${c.host}|${c.user}|${c.pass}`; }
       function cacheKey(c = cfg) { return `dnplus_catalog_cache_v1_${authSignature(c)}`; }
 
+      function clearXtreamCache() {
+        try {
+          const keys = Object.keys(localStorage);
+          for (const k of keys) {
+            if (k.startsWith("dnplus_catalog_cache_v1_")) localStorage.removeItem(k);
+          }
+        } catch (_) {}
+      }
+
       function readCatalogCache(c = cfg) {
+        if (!c.host || !c.user || !c.pass) return null;
         try {
           const raw = localStorage.getItem(cacheKey(c));
           if (!raw) return null;
@@ -548,6 +579,7 @@
       }
 
       function writeCatalogCache(data, c = cfg) {
+        if (!c.host || !c.user || !c.pass) return;
         const payload = { savedAt: Date.now(), data };
         for (const lim of [null, 4000, 1500, 600]) {
           try {
@@ -565,11 +597,106 @@
         }
       }
 
+      function classifySectionFromItem(raw) {
+        const text = `${raw.sec || raw.tipo || ""} ${raw.cat || raw.category || ""} ${raw.titulo || raw.name || ""}`.toLowerCase();
+        if (/peli|cine|movie|film|vod|películas/.test(text)) return "vod";
+        if (/serie|temp|animad|novela|telenovela/.test(text)) return "series";
+        return "live";
+      }
+
+      function normalizeSyncedItem(raw) {
+        if (!raw) return null;
+        const name = String(raw.name || raw.titulo || "").trim();
+        const url = String(raw.url || raw.origUrl || raw.shortUrl || "").trim();
+        if (!name && !url) return null;
+        return {
+          name: name || "Canal sincronizado",
+          logo: String(raw.logo || raw.img || "").trim(),
+          category: String(raw.category || raw.cat || "General").trim() || "General",
+          seriesId: String(raw.seriesId || ""),
+          url,
+          sec: classifySectionFromItem(raw)
+        };
+      }
+
+      function extractPanelItems() {
+        const sources = [BRIDGE_KEY, VIEWER_ITEMS_KEY, M3U_CURATED_KEY, PANEL_CHANNELS_KEY];
+        const collected = [];
+        for (const key of sources) {
+          try {
+            const raw = localStorage.getItem(key);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (key === M3U_CURATED_KEY && Array.isArray(parsed)) {
+              parsed.filter(it => it && !it.excluded).forEach(it => collected.push(it));
+            } else if (Array.isArray(parsed)) {
+              collected.push(...parsed);
+            } else if (parsed && Array.isArray(parsed.items)) {
+              collected.push(...parsed.items);
+            } else if (parsed && Array.isArray(parsed.data)) {
+              collected.push(...parsed.data);
+            } else if (parsed && parsed.item) {
+              collected.push(parsed.item);
+            }
+          } catch (_) {}
+        }
+        return collected.map(normalizeSyncedItem).filter(Boolean);
+      }
+
+      function replaceWithSyncedItems(items, { keepXtream = false } = {}) {
+        const nextData = keepXtream
+          ? {
+              live: [...state.data.live],
+              series: [...state.data.series],
+              vod: [...state.data.vod]
+            }
+          : { live: [], series: [], vod: [] };
+
+        for (const it of items) {
+          const bucket = nextData[it.sec] || nextData.live;
+          const idx = bucket.findIndex(x =>
+            (it.url && x.url === it.url) || x.name.toLowerCase() === it.name.toLowerCase()
+          );
+          if (idx >= 0) bucket[idx] = { ...bucket[idx], ...it };
+          else bucket.unshift(it);
+        }
+
+        state.data = nextData;
+        clearXtreamCache();
+        try {
+          const flat = [
+            ...state.data.live.map(x => ({ ...x, sec: "live" })),
+            ...state.data.series.map(x => ({ ...x, sec: "series" })),
+            ...state.data.vod.map(x => ({ ...x, sec: "vod" }))
+          ];
+          localStorage.setItem(VIEWER_ITEMS_KEY, JSON.stringify(flat.slice(0, 2500)));
+        } catch (_) {}
+        renderMedia();
+      }
+
+      function applySyncPayload(payload) {
+        if (!payload) return 0;
+        if (payload.config && typeof payload.config === "object") {
+          cfg = { ...DEFAULT_CFG, ...cfg, ...payload.config };
+          try { localStorage.setItem(STORAGE_CFG, JSON.stringify(cfg)); } catch (_) {}
+        }
+        let list = [];
+        if (Array.isArray(payload)) list = payload;
+        else if (Array.isArray(payload.items)) list = payload.items;
+        else if (Array.isArray(payload.data)) list = payload.data;
+        else if (payload.item) list = [payload.item];
+
+        const normalized = list.map(normalizeSyncedItem).filter(Boolean);
+        replaceWithSyncedItems(normalized, { keepXtream: false });
+        nowPlaying.textContent = `Sincronizado (${normalized.length} elementos)`;
+        return normalized.length;
+      }
+
       function getAuth() {
         return {
-          host: String(cfg.host || DEFAULT_CFG.host).trim().replace(/\/+$/, ""),
-          u: encodeURIComponent(String(cfg.user || DEFAULT_CFG.user).trim()),
-          p: encodeURIComponent(String(cfg.pass || DEFAULT_CFG.pass).trim())
+          host: String(cfg.host || "").trim().replace(/\/+$/, ""),
+          u: encodeURIComponent(String(cfg.user || "").trim()),
+          p: encodeURIComponent(String(cfg.pass || "").trim())
         };
       }
 
@@ -587,9 +714,41 @@
       }
       function hideLoading() { playerLoading.classList.remove("active"); }
 
-      player.addEventListener("playing", hideLoading);
-      player.addEventListener("canplay", () => { if (!player.paused) hideLoading(); });
-      player.addEventListener("error", () => { loadingText.textContent = "Sin señal o enlace no compatible"; });
+      player.addEventListener("playing", () => {
+        clearTimeout(fallbackTimer);
+        hideLoading();
+      });
+      player.addEventListener("canplay", () => {
+        if (!player.paused) {
+          clearTimeout(fallbackTimer);
+          hideLoading();
+        }
+      });
+      player.addEventListener("error", () => {
+        if (player.dataset.fallbackUrl) {
+          activateIframeFallback(player.dataset.fallbackUrl);
+        } else {
+          loadingText.textContent = "Sin señal o enlace no compatible";
+        }
+      });
+
+      function clearIframeFallback() {
+        clearTimeout(fallbackTimer);
+        player.dataset.fallbackUrl = "";
+        playerIframe.classList.remove("active");
+        playerIframe.removeAttribute("src");
+      }
+
+      function activateIframeFallback(url) {
+        clearTimeout(fallbackTimer);
+        if (hls) { hls.destroy(); hls = null; }
+        player.pause();
+        player.removeAttribute("src");
+        playerIframe.src = url;
+        playerIframe.classList.add("active");
+        playerIframe.onload = () => hideLoading();
+        fallbackTimer = setTimeout(() => hideLoading(), 2200);
+      }
 
       function buildQualityMenu() {
         hudQualityPop.innerHTML = "";
@@ -625,6 +784,7 @@
 
       function playUrl(url, title, metaItem = null) {
         if (!url) return;
+        clearIframeFallback();
         state.activeItem = metaItem || { name: title, url };
         nowPlaying.textContent = "Reproduciendo: " + title;
         hudChannelTitle.textContent = title;
@@ -632,19 +792,36 @@
         hudQualityLabel.textContent = "AUTO";
         showLoading("Buscando el canal...");
         if (hls) { hls.destroy(); hls = null; }
-        if (/\.m3u8/i.test(url) && window.Hls && Hls.isSupported()) {
-          hls = new Hls();
+
+        const isWorker = /workers\.dev/i.test(url);
+        const isHls = /\.m3u8($|[?#])/i.test(url) || isWorker;
+        player.dataset.fallbackUrl = isWorker ? url : "";
+
+        if (isHls && window.Hls && Hls.isSupported()) {
+          hls = new Hls({ manifestLoadingTimeOut: 9000, levelLoadingTimeOut: 9000 });
           hls.loadSource(url);
           hls.attachMedia(player);
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
             buildQualityMenu();
             player.play().catch(() => {});
           });
-          hls.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal) loadingText.textContent = "Error al cargar el stream"; });
+          hls.on(Hls.Events.ERROR, (_, d) => {
+            if (d && d.fatal) {
+              if (isWorker) activateIframeFallback(url);
+              else loadingText.textContent = "Error al cargar el stream";
+            }
+          });
+          if (isWorker) {
+            fallbackTimer = setTimeout(() => {
+              if (player.readyState < 2) activateIframeFallback(url);
+            }, 5500);
+          }
         } else {
           buildQualityMenu();
           player.src = url;
-          player.play().catch(() => {});
+          player.play().catch(() => {
+            if (isWorker) fallbackTimer = setTimeout(() => activateIframeFallback(url), 2000);
+          });
         }
         renderHudChannels();
         scheduleHudHide();
@@ -652,6 +829,10 @@
 
       async function playSeries(seriesId, title, metaItem = null) {
         const { host, u, p } = getAuth();
+        if (!host || !u || !p) {
+          if (metaItem && metaItem.url) playUrl(metaItem.url, title, metaItem);
+          return;
+        }
         nowPlaying.textContent = "Cargando serie: " + title;
         hudChannelTitle.textContent = title;
         showLoading("Buscando episodio...");
@@ -805,7 +986,7 @@
           contentArea.innerHTML = `
             <div class="sync-box">
               <h2>Catálogo vacío</h2>
-              <p>Elegí una sección o tocá <strong>SYNC</strong> para cargar TV, SERIES y VOD.</p>
+              <p>Enviá canales desde el panel o tocá <strong>SYNC</strong> para extraer los nuevos.</p>
               <div class="sync-actions">
                 <button class="cta-btn secondary" data-quick="live" type="button">TV</button>
                 <button class="cta-btn secondary" data-quick="series" type="button">SERIES</button>
@@ -891,6 +1072,7 @@
 
       async function loadSection(sec, catAct, itemAct, urlBuilder) {
         const { host, u, p } = getAuth();
+        if (!host || !u || !p) return;
         const catMap = {};
         try {
           const cats = await fetchJson(`${host}/player_api.php?username=${u}&password=${p}&action=${catAct}`, 30000);
@@ -929,29 +1111,40 @@
         syncInFlight = true;
         const { host, u, p } = getAuth();
         const errs = [];
-        nowPlaying.textContent = "Sincronizando catálogo...";
-
-        const prevCache = readCatalogCache(cfg)?.data || { live: [], series: [], vod: [] };
-        const tasks = [
-          ["live", () => loadSection("live", "get_live_categories", "get_live_streams", id => `${host}/live/${u}/${p}/${id}.m3u8`)],
-          ["vod", () => loadSection("vod", "get_vod_categories", "get_vod_streams", (id, ext) => `${host}/movie/${u}/${p}/${id}.${ext || "mp4"}`)],
-          ["series", () => loadSection("series", "get_series_categories", "get_series", () => "")]
-        ];
 
         try {
+          const panelItems = extractPanelItems();
+          if (panelItems.length) {
+            replaceWithSyncedItems(panelItems, { keepXtream: false });
+            nowPlaying.textContent = `Sincronizado (${panelItems.length} canales/series)`;
+            errNote.style.display = "none";
+            return;
+          }
+
+          if (!host || !u || !p) {
+            state.data = { live: [], series: [], vod: [] };
+            renderMedia();
+            nowPlaying.textContent = "Sin canales en panel (tocá SYNC)";
+            return;
+          }
+
+          nowPlaying.textContent = "Sincronizando Xtream...";
+          const tasks = [
+            ["live", () => loadSection("live", "get_live_categories", "get_live_streams", id => `${host}/live/${u}/${p}/${id}.m3u8`)],
+            ["vod", () => loadSection("vod", "get_vod_categories", "get_vod_streams", (id, ext) => `${host}/movie/${u}/${p}/${id}.${ext || "mp4"}`)],
+            ["series", () => loadSection("series", "get_series_categories", "get_series", () => "")]
+          ];
+
           for (const [label, fn] of tasks) {
             try {
               await fn();
               if (state.sec === label) renderMedia();
             } catch (e) {
-              if (prevCache[label]?.length) state.data[label] = prevCache[label];
               errs.push(`${label}: ${e.message || "error"}`);
             }
           }
-          const total = state.data.live.length + state.data.vod.length + state.data.series.length;
-          if (total > 0) writeCatalogCache(state.data, cfg);
-
-          nowPlaying.textContent = errs.length ? "Sincronización parcial (guardado)" : "Listo (guardado)";
+          writeCatalogCache(state.data, cfg);
+          nowPlaying.textContent = errs.length ? "Sincronización parcial" : "Listo";
           errNote.style.display = errs.length ? "block" : "none";
           if (errs.length) errNote.textContent = "Aviso de conexión: " + errs.join(" | ");
           renderMedia();
@@ -959,16 +1152,28 @@
       }
 
       async function manualSync() {
-        try {
-          const authChanged = await fetchRemoteConfigIfSet();
-          if (authChanged) {
-            const cached = readCatalogCache(cfg);
-            state.data = cached?.data ? cached.data : { live: [], series: [], vod: [] };
-            renderMedia();
-          }
-        } catch (_) {}
+        clearXtreamCache();
+        try { await fetchRemoteConfigIfSet(); } catch (_) {}
         await loadAll();
       }
+
+      if (filmeBc) {
+        filmeBc.onmessage = ev => {
+          if (ev && ev.data) applySyncPayload(ev.data);
+        };
+      }
+      window.addEventListener("message", ev => {
+        if (!ev || !ev.data) return;
+        let p = ev.data;
+        if (typeof p === "string") { try { p = JSON.parse(p); } catch (_) { return; } }
+        if (p && (p.type === "DNPLUS_FILME_SYNC" || p.items || p.item || p.data)) applySyncPayload(p);
+      });
+      window.addEventListener("storage", e => {
+        if ([VIEWER_ITEMS_KEY, BRIDGE_KEY, M3U_CURATED_KEY, PANEL_CHANNELS_KEY].includes(e.key)) {
+          const items = extractPanelItems();
+          if (items.length) replaceWithSyncedItems(items, { keepXtream: false });
+        }
+      });
 
       function selectSection(sec) {
         state.sec = sec;
@@ -990,20 +1195,14 @@
       hudStickyCatBtn.onclick = e => {
         e.stopPropagation();
         const isHidden = tvHud.classList.contains("hidden-chrome");
-        if (isHidden || !state.panelOpen) {
-          activateCategory(state.catIndex);
-        } else {
-          setCategoryPanelOpen(false);
-        }
+        if (isHidden || !state.panelOpen) activateCategory(state.catIndex);
+        else setCategoryPanelOpen(false);
       };
 
       hudTopCatBtn.onclick = e => {
         e.stopPropagation();
-        if (tvHud.classList.contains("hidden-chrome")) {
-          activateCategory(state.catIndex);
-        } else {
-          setCategoryPanelOpen(!state.panelOpen);
-        }
+        if (tvHud.classList.contains("hidden-chrome")) activateCategory(state.catIndex);
+        else setCategoryPanelOpen(!state.panelOpen);
       };
 
       hudCatSelect.onchange = () => activateCategory(Number(hudCatSelect.value || 0));
@@ -1013,11 +1212,8 @@
       hudRestartBtn.onclick = e => {
         e.stopPropagation();
         if (!state.activeItem) return;
-        if (state.activeItem.seriesId) {
-          playSeries(state.activeItem.seriesId, state.activeItem.name, state.activeItem);
-        } else if (state.activeItem.url) {
-          playUrl(state.activeItem.url, state.activeItem.name, state.activeItem);
-        }
+        if (state.activeItem.seriesId) playSeries(state.activeItem.seriesId, state.activeItem.name, state.activeItem);
+        else if (state.activeItem.url) playUrl(state.activeItem.url, state.activeItem.name, state.activeItem);
       };
 
       hudNextBtn.onclick = () => {
@@ -1081,11 +1277,8 @@
       function syncLandscape() {
         const land = detectLandscape();
         const wasLand = document.body.classList.contains("landscape-fs");
-        if (land && !wasLand) {
-          enterLandscapeHud();
-        } else if (!land && wasLand && !state.manualLandscape) {
-          exitLandscapeHud();
-        }
+        if (land && !wasLand) enterLandscapeHud();
+        else if (!land && wasLand && !state.manualLandscape) exitLandscapeHud();
       }
 
       window.addEventListener("orientationchange", () => {
@@ -1101,22 +1294,20 @@
         window.visualViewport.addEventListener("resize", () => setTimeout(syncLandscape, 80));
       }
 
-      const initialCache = readCatalogCache(cfg);
-      const hasSaved = Boolean(
-        initialCache?.data &&
-        ((initialCache.data.live && initialCache.data.live.length) ||
-         (initialCache.data.vod && initialCache.data.vod.length) ||
-         (initialCache.data.series && initialCache.data.series.length))
-      );
-
-      if (hasSaved) {
-        state.data = initialCache.data;
-        renderMedia();
-        nowPlaying.textContent = "Listo (guardado)";
+      const bootItems = extractPanelItems();
+      if (bootItems.length) {
+        replaceWithSyncedItems(bootItems, { keepXtream: false });
+        nowPlaying.textContent = `Listo (${bootItems.length} canales/series)`;
       } else {
-        state.data = { live: [], series: [], vod: [] };
-        renderMedia();
-        nowPlaying.textContent = "Tocá SYNC para cargar";
+        const initialCache = readCatalogCache(cfg);
+        if (initialCache?.data) {
+          state.data = initialCache.data;
+          renderMedia();
+          nowPlaying.textContent = "Listo (guardado)";
+        } else {
+          renderMedia();
+          nowPlaying.textContent = "Tocá SYNC para cargar";
+        }
       }
       syncLandscape();
     })();
