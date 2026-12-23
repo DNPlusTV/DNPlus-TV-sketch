@@ -7,7 +7,7 @@
   <style>
     :root {
       --bg: #0b0f17; --panel: #121826; --card: #182032;
-      --border: #28344f; --accent: #00d084; --danger: #ef4444; --warn: #f59e0b;
+      --border: #28344f; --accent: #00d084; --danger: #ef4444; --warn: #f59e0b; --info: #3b82f6;
       --text: #f3f6fc; --muted: #9aa7bd;
     }
     * { box-sizing: border-box; font-family: system-ui, sans-serif; }
@@ -22,6 +22,7 @@
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     button, a.btn { padding: 9px 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer; text-decoration: none; }
     button.primary { background: var(--accent); color: #06110c; border-color: var(--accent); }
+    button.info { background: rgba(59, 130, 246, 0.18); border-color: var(--info); color: #bfdbfe; }
     button.warn { background: rgba(245, 158, 11, 0.16); border-color: var(--warn); color: #fde68a; }
     button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #fca5a5; }
     .status { font-size: 12px; color: var(--accent); min-height: 18px; }
@@ -30,6 +31,8 @@
     .m3u-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
     .m3u-item.excluded { opacity: 0.55; border-color: rgba(239, 68, 68, 0.45); }
     .m3u-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+    .check-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 700; cursor: pointer; }
+    .check-wrap input { width: auto; margin: 0; accent-color: var(--accent); }
     .m3u-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
     .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; background: rgba(0, 208, 132, 0.15); color: var(--accent); }
     .pill.off { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
@@ -40,9 +43,9 @@
   <div class="box">
     <h1>Panel DNPlus TV</h1>
     <div class="grid">
-      <div><label>Host Xtream</label><input id="host" value="http://31.43.191.125:8080" /></div>
-      <div><label>Usuario</label><input id="user" value="vip71776376544" /></div>
-      <div><label>Contraseña</label><input id="pass" value="1c8d90129162" /></div>
+      <div><label>Host Xtream (opcional)</label><input id="host" value="http://31.43.191.125:8080" /></div>
+      <div><label>Usuario (opcional)</label><input id="user" value="vip71776376544" /></div>
+      <div><label>Contraseña (opcional)</label><input id="pass" value="1c8d90129162" /></div>
       <div><label>WhatsApp (sin +)</label><input id="whatsapp" value="595992536184" /></div>
       <div><label>Telegram URL</label><input id="telegram" value="https://t.me/dnplus_tv" /></div>
       <div>
@@ -55,9 +58,10 @@
     </div>
 
     <div class="row">
-      <button class="primary" id="saveBtn" type="button">Guardar en app</button>
+      <button class="primary" id="saveBtn" type="button">Guardar y enviar todos activos</button>
+      <button class="info" id="sendSelectedBtn" type="button">Enviar solo marcados</button>
       <button id="exportBtn" type="button">Generar JSON</button>
-      <a class="btn" id="openAppBtn" href="tv_dnplus_espectadores.html" target="_blank" rel="noopener">Abrir espectadores</a>
+      <a class="btn" id="openAppBtn" href="tv_dnplus_espectadores_3.html" target="_blank" rel="noopener">Abrir espectadores</a>
     </div>
 
     <label>Configuración / Payload sincronizado</label>
@@ -66,7 +70,29 @@
 
     <div class="divider"></div>
 
-    <h2>Curador M3U / archivo.m3u (editar y excluir)</h2>
+    <h2>Agregar y enviar uno por uno (completar faltantes)</h2>
+    <div class="grid">
+      <div><label>Nombre</label><input id="manualName" placeholder="Ej. Telefe HD / Serie X" /></div>
+      <div><label>Categoría</label><input id="manualCat" placeholder="Ej. Nacionales, Novelas, Cine" /></div>
+      <div>
+        <label>Sección</label>
+        <select id="manualSec">
+          <option value="live" selected>TV (live)</option>
+          <option value="series">SERIES (series)</option>
+          <option value="vod">VOD (vod)</option>
+        </select>
+      </div>
+      <div><label>URL logo (opcional)</label><input id="manualLogo" placeholder="https://..." /></div>
+      <div style="grid-column: 1 / -1;"><label>URL stream (.m3u8, .mp4 o workers.dev)</label><input id="manualUrl" placeholder="https://..." /></div>
+    </div>
+    <div class="row">
+      <button id="addManualBtn" type="button">Agregar a la lista</button>
+      <button class="primary" id="addAndSendOneBtn" type="button">Agregar y enviar este ya</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <h2>Curador M3U / selección individual</h2>
     <div class="grid">
       <div>
         <label>Cargar archivo.m3u / .m3u8</label>
@@ -85,10 +111,12 @@
     </div>
 
     <div class="row">
+      <button class="info" id="selectVisibleBtn" type="button">Marcar visibles</button>
+      <button id="clearSelectionBtn" type="button">Desmarcar todos</button>
       <button class="warn" id="excludeCatBtn" type="button">Excluir categoría</button>
       <button id="includeCatBtn" type="button">Incluir categoría</button>
       <button class="danger" id="removeExcludedBtn" type="button">Borrar excluidos</button>
-      <button class="primary" id="syncM3uBtn" type="button">Guardar y enviar solo buenos</button>
+      <button class="primary" id="syncM3uBtn" type="button">Enviar canales activos</button>
       <button id="exportM3uBtn" type="button">Descargar M3U limpio</button>
     </div>
 
@@ -99,6 +127,7 @@
   <script>
     const KEY = "dnplus_active_config_v1";
     const M3U_CURATED_KEY = "dnplus_panel_m3u_curated_v1";
+    const PANEL_CHANNELS_KEY = "dnplus_panel_channels_v2";
     const VIEWER_KEY = "dnplus_filme_recibidos_v1";
     const BRIDGE_KEY = "dnplus_filme_envio_bridge_v1";
     const SYNC_CHANNEL = "dnplus_filme_canal_v1";
@@ -122,7 +151,8 @@
       try { return JSON.parse(raw); } catch (_) { return fallback; }
     }
 
-    function detectSec(category, name, url) {
+    function detectSec(category, name, url, explicitSec) {
+      if (explicitSec === "live" || explicitSec === "series" || explicitSec === "vod") return explicitSec;
       const hay = `${category || ""} ${name || ""} ${url || ""}`.toLowerCase();
       if (/peli|cine|movie|film|vod|películas/.test(hay)) return "vod";
       if (/serie|temp|animad|novela|telenovela/.test(hay)) return "series";
@@ -135,7 +165,9 @@
     });
 
     const savedM3u = safeJsonParse(localStorage.getItem(M3U_CURATED_KEY) || "[]", []);
-    if (Array.isArray(savedM3u)) m3uItems = savedM3u;
+    if (Array.isArray(savedM3u)) {
+      m3uItems = savedM3u.map(x => ({ ...x, selected: Boolean(x.selected) }));
+    }
 
     function readCfg() {
       return {
@@ -148,16 +180,45 @@
       };
     }
 
-    function broadcastConfigAndItems(items) {
+    function toViewerItem(it) {
+      const url = String(it.url || "").trim();
+      const cat = String(it.category || it.cat || "General").trim() || "General";
+      const name = String(it.name || it.titulo || "Canal").trim() || "Canal";
+      const logo = String(it.logo || it.img || "").trim();
+      const sec = detectSec(cat, name, url, it.sec);
+      return { titulo: name, name, cat, category: cat, img: logo, logo, url, sec };
+    }
+
+    function mergeViewerItems(existing, incoming) {
+      const map = new Map();
+      const put = (x) => {
+        if (!x || !/^https?:\/\//i.test(String(x.url || "").trim())) return;
+        const key = `${String(x.name || "").toLowerCase()}|${String(x.url || "").trim()}`;
+        map.set(key, x);
+      };
+      (Array.isArray(existing) ? existing : []).forEach(put);
+      (Array.isArray(incoming) ? incoming : []).forEach(put);
+      return Array.from(map.values());
+    }
+
+    function broadcastPayload(items, mode = "replace") {
+      const limpios = (Array.isArray(items) ? items : [])
+        .filter(x => /^https?:\/\//i.test(String(x.url || "").trim()));
+      const currentStored = safeJsonParse(localStorage.getItem(VIEWER_KEY) || "[]", []);
+      const finalList = mode === "append" ? mergeViewerItems(currentStored, limpios) : limpios;
+
       const payload = {
-        type: "DNPLUS_FILME_SYNC",
+        type: "DNPLUS_SYNC",
+        mode,
         config: readCfg(),
-        items: items,
+        items: finalList,
+        item: mode === "append" && limpios.length === 1 ? limpios[0] : undefined,
         ts: Date.now()
       };
       try {
         localStorage.setItem(KEY, JSON.stringify(payload.config));
-        localStorage.setItem(VIEWER_KEY, JSON.stringify(items));
+        localStorage.setItem(PANEL_CHANNELS_KEY, JSON.stringify(finalList));
+        localStorage.setItem(VIEWER_KEY, JSON.stringify(finalList));
         localStorage.setItem(BRIDGE_KEY, JSON.stringify(payload));
       } catch (_) {}
       if (bc) { try { bc.postMessage(payload); } catch (_) {} }
@@ -165,22 +226,92 @@
         if (window.opener && !window.opener.closed) window.opener.postMessage(payload, "*");
         if (window.parent && window.parent !== window) window.parent.postMessage(payload, "*");
       } catch (_) {}
-      return payload;
+      return { finalList, sentCount: limpios.length };
+    }
+
+    function getActiveViewerItems(onlySelected = false) {
+      const seen = new Set();
+      const out = [];
+      for (const it of m3uItems) {
+        if (it.excluded) continue;
+        if (onlySelected && !it.selected) continue;
+        const item = toViewerItem(it);
+        const key = `${item.name.toLowerCase()}|${item.url}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(item);
+      }
+      return out;
     }
 
     document.getElementById("saveBtn").onclick = () => {
-      const cfg = readCfg();
-      const buenos = getActiveViewerItems();
-      const payload = broadcastConfigAndItems(buenos);
-      jsonOut.value = JSON.stringify(payload.config, null, 2);
-      status.textContent = `Config guardada y sincronizada (${buenos.length} canales activos).`;
+      const activos = getActiveViewerItems(false);
+      const { finalList } = broadcastPayload(activos, "replace");
+      jsonOut.value = JSON.stringify({ mode: "replace", totalViewer: finalList.length }, null, 2);
+      status.textContent = `Enviados ${activos.length} canales/series activos a Espectadores.`;
+    };
+
+    document.getElementById("sendSelectedBtn").onclick = () => {
+      const marcados = getActiveViewerItems(true);
+      if (!marcados.length) {
+        status.textContent = "Marcá al menos un canal con el checkbox.";
+        return;
+      }
+      const { finalList } = broadcastPayload(marcados, "append");
+      jsonOut.value = JSON.stringify(marcados.slice(0, 10), null, 2);
+      status.textContent = `Sumados ${marcados.length} canales marcados (total en visor: ${finalList.length}).`;
     };
 
     document.getElementById("exportBtn").onclick = async () => {
-      const txt = JSON.stringify(readCfg(), null, 2);
+      const list = getActiveViewerItems(true).length ? getActiveViewerItems(true) : getActiveViewerItems(false);
+      const txt = JSON.stringify({ config: readCfg(), items: list }, null, 2);
       jsonOut.value = txt;
       try { await navigator.clipboard.writeText(txt); status.textContent = "JSON copiado."; }
       catch (_) { status.textContent = "JSON listo para copiar."; }
+    };
+
+    function buildManualItem() {
+      const name = document.getElementById("manualName").value.trim();
+      const category = document.getElementById("manualCat").value.trim() || "General";
+      const sec = document.getElementById("manualSec").value;
+      const logo = document.getElementById("manualLogo").value.trim();
+      const url = document.getElementById("manualUrl").value.trim();
+      if (!/^https?:\/\//i.test(url)) {
+        status.textContent = "Ingresá una URL válida (http o https).";
+        return null;
+      }
+      return {
+        id: "manual_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        name: name || "Canal manual",
+        category,
+        sec,
+        logo,
+        url,
+        excluded: false,
+        selected: true
+      };
+    }
+
+    document.getElementById("addManualBtn").onclick = () => {
+      const item = buildManualItem();
+      if (!item) return;
+      m3uItems.unshift(item);
+      document.getElementById("manualName").value = "";
+      document.getElementById("manualUrl").value = "";
+      persistAndRender();
+      status.textContent = `Agregado "${item.name}" a la lista.`;
+    };
+
+    document.getElementById("addAndSendOneBtn").onclick = () => {
+      const item = buildManualItem();
+      if (!item) return;
+      m3uItems.unshift(item);
+      document.getElementById("manualName").value = "";
+      document.getElementById("manualUrl").value = "";
+      persistAndRender();
+      const { finalList } = broadcastPayload([toViewerItem(item)], "append");
+      jsonOut.value = JSON.stringify(toViewerItem(item), null, 2);
+      status.textContent = `Enviado "${item.name}" uno por uno (total en visor: ${finalList.length}).`;
     };
 
     function parseM3U(text) {
@@ -195,17 +326,21 @@
           const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
           const comma = line.lastIndexOf(",");
           const title = comma >= 0 ? line.slice(comma + 1).trim() : "Canal";
+          const category = (groupMatch && groupMatch[1].trim()) || "General";
           pending = {
             id: "m3u_" + i + "_" + Math.random().toString(36).slice(2, 7),
             name: title || "Canal",
-            category: (groupMatch && groupMatch[1].trim()) || "General",
+            category,
+            sec: detectSec(category, title, ""),
             logo: (logoMatch && logoMatch[1].trim()) || "",
             url: "",
-            excluded: false
+            excluded: false,
+            selected: false
           };
         } else if (!line.startsWith("#")) {
           if (pending) {
             pending.url = line;
+            pending.sec = detectSec(pending.category, pending.name, line, pending.sec);
             out.push(pending);
             pending = null;
           } else if (/^https?:\/\//i.test(line)) {
@@ -213,9 +348,11 @@
               id: "m3u_" + i + "_" + Math.random().toString(36).slice(2, 7),
               name: "Canal " + (out.length + 1),
               category: "General",
+              sec: "live",
               logo: "",
               url: line,
-              excluded: false
+              excluded: false,
+              selected: false
             });
           }
         }
@@ -237,8 +374,9 @@
     function updateStats() {
       const total = m3uItems.length;
       const excludedCount = m3uItems.filter(x => x.excluded).length;
+      const selectedCount = m3uItems.filter(x => !x.excluded && x.selected).length;
       const activeCount = total - excludedCount;
-      m3uStatsEl.textContent = `Total: ${total} · Activos (buenos): ${activeCount} · Excluidos: ${excludedCount}`;
+      m3uStatsEl.textContent = `Total: ${total} · Activos: ${activeCount} · Marcados: ${selectedCount} · Excluidos: ${excludedCount}`;
     }
 
     function refreshCatFilter() {
@@ -264,30 +402,6 @@
       });
     }
 
-    function getActiveViewerItems() {
-      const seen = new Set();
-      const out = [];
-      for (const it of m3uItems) {
-        const url = String(it.url || "").trim();
-        if (it.excluded || !/^https?:\/\//i.test(url)) continue;
-        const key = `${String(it.name || "").toLowerCase()}|${url}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const cat = String(it.category || "General").trim() || "General";
-        out.push({
-          titulo: it.name,
-          name: it.name,
-          cat,
-          category: cat,
-          img: it.logo || "",
-          logo: it.logo || "",
-          url,
-          sec: detectSec(cat, it.name, url)
-        });
-      }
-      return out;
-    }
-
     function renderM3UList() {
       updateStats();
       const visible = getFilteredItems();
@@ -303,29 +417,55 @@
 
         const head = document.createElement("div");
         head.className = "m3u-head";
-        head.innerHTML = `<span>${item.excluded ? '<span class="pill off">EXCLUIDO</span>' : '<span class="pill">ACTIVO</span>'} · ${item.category}</span>`;
+
+        const left = document.createElement("div");
+        left.className = "row";
+        const chkWrap = document.createElement("label");
+        chkWrap.className = "check-wrap";
+        const chk = document.createElement("input");
+        chk.type = "checkbox";
+        chk.checked = Boolean(item.selected);
+        chk.onchange = () => { item.selected = chk.checked; persistOnlyStorage(); };
+        chkWrap.appendChild(chk);
+        chkWrap.appendChild(document.createTextNode("Elegir"));
+        left.appendChild(chkWrap);
+
+        const badge = document.createElement("span");
+        badge.innerHTML = `${item.excluded ? '<span class="pill off">EXCLUIDO</span>' : '<span class="pill">ACTIVO</span>'} · ${item.category} · ${(item.sec || "live").toUpperCase()}`;
+        left.appendChild(badge);
+        head.appendChild(left);
 
         const actions = document.createElement("div");
         actions.className = "row";
+
+        const sendOneBtn = document.createElement("button");
+        sendOneBtn.type = "button";
+        sendOneBtn.className = "primary";
+        sendOneBtn.textContent = "Enviar este";
+        sendOneBtn.onclick = () => {
+          const single = toViewerItem(item);
+          if (!/^https?:\/\//i.test(single.url)) {
+            status.textContent = `URL inválida en "${single.name}".`;
+            return;
+          }
+          const { finalList } = broadcastPayload([single], "append");
+          jsonOut.value = JSON.stringify(single, null, 2);
+          status.textContent = `Enviado "${single.name}" (total en visor: ${finalList.length}).`;
+        };
 
         const toggleBtn = document.createElement("button");
         toggleBtn.type = "button";
         toggleBtn.className = item.excluded ? "primary" : "warn";
         toggleBtn.textContent = item.excluded ? "Incluir" : "Excluir";
-        toggleBtn.onclick = () => {
-          item.excluded = !item.excluded;
-          persistAndRender();
-        };
+        toggleBtn.onclick = () => { item.excluded = !item.excluded; persistAndRender(); };
 
         const delBtn = document.createElement("button");
         delBtn.type = "button";
         delBtn.className = "danger";
         delBtn.textContent = "Quitar";
-        delBtn.onclick = () => {
-          m3uItems = m3uItems.filter(x => x.id !== item.id);
-          persistAndRender();
-        };
+        delBtn.onclick = () => { m3uItems = m3uItems.filter(x => x.id !== item.id); persistAndRender(); };
 
+        actions.appendChild(sendOneBtn);
         actions.appendChild(toggleBtn);
         actions.appendChild(delBtn);
         head.appendChild(actions);
@@ -343,6 +483,18 @@
 
         fields.appendChild(makeInp(item.name, "Nombre", v => { item.name = v.trim() || "Canal"; }));
         fields.appendChild(makeInp(item.category, "Categoría", v => { item.category = v.trim() || "General"; refreshCatFilter(); }));
+
+        const secSel = document.createElement("select");
+        [["live", "TV"], ["series", "SERIES"], ["vod", "VOD"]].forEach(([val, lbl]) => {
+          const opt = document.createElement("option");
+          opt.value = val;
+          opt.textContent = lbl;
+          opt.selected = (item.sec || "live") === val;
+          secSel.appendChild(opt);
+        });
+        secSel.onchange = () => { item.sec = secSel.value; persistOnlyStorage(); };
+        fields.appendChild(secSel);
+
         fields.appendChild(makeInp(item.logo, "URL logo", v => { item.logo = v.trim(); }));
         fields.appendChild(makeInp(item.url, "URL stream", v => { item.url = v.trim(); }));
 
@@ -355,8 +507,7 @@
     m3uFileInput.onchange = async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
-      const text = await file.text();
-      m3uItems = parseM3U(text);
+      m3uItems = parseM3U(await file.text());
       persistAndRender();
       status.textContent = `Cargados ${m3uItems.length} canales desde ${file.name}.`;
     };
@@ -364,20 +515,29 @@
     m3uCatFilter.onchange = renderM3UList;
     m3uSearch.oninput = renderM3UList;
 
+    document.getElementById("selectVisibleBtn").onclick = () => {
+      const ids = new Set(getFilteredItems().map(x => x.id));
+      m3uItems.forEach(it => { if (ids.has(it.id) && !it.excluded) it.selected = true; });
+      persistAndRender();
+      status.textContent = "Canales visibles marcados.";
+    };
+
+    document.getElementById("clearSelectionBtn").onclick = () => {
+      m3uItems.forEach(it => { it.selected = false; });
+      persistAndRender();
+      status.textContent = "Selección limpiada.";
+    };
+
     document.getElementById("excludeCatBtn").onclick = () => {
       const cat = m3uCatFilter.value;
-      m3uItems.forEach(it => {
-        if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = true;
-      });
+      m3uItems.forEach(it => { if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = true; });
       persistAndRender();
       status.textContent = cat === "__ALL__" ? "Todas las categorías excluidas." : `Categoría "${cat}" excluida.`;
     };
 
     document.getElementById("includeCatBtn").onclick = () => {
       const cat = m3uCatFilter.value;
-      m3uItems.forEach(it => {
-        if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = false;
-      });
+      m3uItems.forEach(it => { if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = false; });
       persistAndRender();
       status.textContent = cat === "__ALL__" ? "Todas las categorías incluidas." : `Categoría "${cat}" incluida.`;
     };
@@ -390,30 +550,26 @@
     };
 
     document.getElementById("syncM3uBtn").onclick = () => {
-      const buenos = getActiveViewerItems();
-      broadcastConfigAndItems(buenos);
-      jsonOut.value = JSON.stringify(buenos.slice(0, 20), null, 2);
-      status.textContent = `Enviados ${buenos.length} canales buenos a Espectadores.`;
+      const activos = getActiveViewerItems(false);
+      const { finalList } = broadcastPayload(activos, "replace");
+      jsonOut.value = JSON.stringify(activos.slice(0, 20), null, 2);
+      status.textContent = `Enviados ${activos.length} canales activos (total en visor: ${finalList.length}).`;
     };
 
     document.getElementById("exportM3uBtn").onclick = () => {
-      const buenos = getActiveViewerItems();
-      if (!buenos.length) {
-        status.textContent = "No hay canales activos para exportar.";
-        return;
-      }
-      const lines = ["#EXTM3U"];
-      buenos.forEach(it => {
-        lines.push(`#EXTINF:-1 tvg-logo="${it.img || ""}" group-title="${it.category || "General"}",${it.name}`);
-        lines.push(it.url);
-      });
+      const activos = getActiveViewerItems(true).length ? getActiveViewerItems(true) : getActiveViewerItems(false);
+      if (!activos.length) { status.textContent = "No hay canales activos para exportar."; return; }
+      const lines = ["#EXTM3U", ...activos.flatMap(it => [
+        `#EXTINF:-1 tvg-logo="${it.img || ""}" group-title="${it.category || "General"}",${it.name}`,
+        it.url
+      ])];
       const blob = new Blob([lines.join("\n") + "\n"], { type: "application/x-mpegURL;charset=utf-8" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
       a.download = "lista_curada_dnplus.m3u";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 200);
-      status.textContent = `Descargado lista_curada_dnplus.m3u (${buenos.length} canales).`;
+      status.textContent = `Descargado lista_curada_dnplus.m3u (${activos.length} canales).`;
     };
 
     refreshCatFilter();
