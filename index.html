@@ -2,422 +2,299 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DNPlus TV · Panel</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DNPlus TV</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
   <style>
     :root {
-      --bg: #0b0f17; --panel: #121826; --card: #182032;
-      --border: #28344f; --accent: #00d084; --danger: #ef4444; --warn: #f59e0b;
-      --text: #f3f6fc; --muted: #9aa7bd;
+      --bg: #0b0f17; --panel: #121826; --card: #182032; --border: #28344f;
+      --accent: #00d084; --text: #f3f6fc; --muted: #9aa7bd;
+      --header-h: 96px; --player-h: 224px; --navy-bright: #0a4dff; --navy-deep: #061d66;
     }
     * { box-sizing: border-box; font-family: system-ui, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 14px; }
-    .box { max-width: 840px; margin: 0 auto; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
-    h1, h2 { margin: 0; font-size: 18px; }
-    h2 { font-size: 15px; color: #cbd5e1; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
-    label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
-    input, select, textarea { width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-size: 13px; }
-    textarea { min-height: 105px; font-family: monospace; }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    button, a.btn { padding: 9px 13px; border-radius: 10px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-weight: 700; font-size: 12.5px; cursor: pointer; text-decoration: none; }
-    button.primary { background: var(--accent); color: #06110c; border-color: var(--accent); }
-    button.warn { background: rgba(245, 158, 11, 0.16); border-color: var(--warn); color: #fde68a; }
-    button.danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #fca5a5; }
-    .status { font-size: 12px; color: var(--accent); min-height: 18px; }
-    .divider { border-top: 1px solid var(--border); margin: 4px 0; }
-    .m3u-list { display: grid; gap: 8px; max-height: 480px; overflow-y: auto; padding-right: 2px; }
-    .m3u-item { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: grid; gap: 8px; }
-    .m3u-item.excluded { opacity: 0.55; border-color: rgba(239, 68, 68, 0.45); }
-    .m3u-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
-    .m3u-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-    .pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; background: rgba(0, 208, 132, 0.15); color: var(--accent); }
-    .pill.off { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
-    .stats { font-size: 12px; color: var(--muted); }
+    body { margin: 0; background: #000; color: var(--text); padding-top: calc(var(--header-h) + var(--player-h)); }
+    header.top-fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 1000; background: #0b0f17; border-bottom: 1px solid var(--border); }
+    .brand-bar { display: flex; gap: 8px; padding: 8px 10px; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 6px; font-weight: 800; white-space: nowrap; font-size: 15px; }
+    .badge { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--accent); color: #06110c; font-weight: 900; flex-shrink: 0; }
+    input[type="search"] { flex: 1; min-width: 0; padding: 7px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 13px; }
+    .icon-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.15fr); gap: 5px; padding: 0 10px 9px; }
+    .nav-btn { min-width: 0; padding: 8px 5px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); font-size: 11px; font-weight: 800; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; justify-content: center; gap: 4px; }
+    .nav-btn.active { background: var(--accent); color: #06110c; border-color: var(--accent); }
+    .nav-btn.sync-btn { background: #163b6d; border-color: #2b6cb0; color: #e6f2ff; }
+    .player-fixed { position: fixed; top: var(--header-h); left: 0; right: 0; z-index: 990; background: #0b0f17; border-bottom: 1px solid var(--border); padding: 8px 10px 9px; }
+    .player-inner { max-width: 1200px; margin: 0 auto; }
+    .player-stage { position: relative; width: 100%; height: 170px; background: #000; border-radius: 12px; border: 1px solid var(--border); overflow: hidden; }
+    video, .player-iframe { width: 100%; height: 100%; background: #000; display: block; object-fit: contain; border: 0; }
+    .player-iframe { display: none; position: absolute; inset: 0; z-index: 2; }
+    .player-iframe.active { display: block; }
+    .fs-toggle-btn { position: absolute; right: 8px; bottom: 8px; z-index: 5; background: rgba(0,0,0,0.68); color: #fff; border: 1px solid rgba(255,255,255,0.28); border-radius: 8px; padding: 5px 9px; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .player-splash { position: absolute; inset: 0; z-index: 3; background: radial-gradient(circle at 30% 20%, #1d6fff 0%, var(--navy-bright) 48%, var(--navy-deep) 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 14px; color: #fff; }
+    .player-splash.hidden { display: none; }
+    .dn-title { font-size: 22px; font-weight: 900; }
+    .dn-contact { font-size: 12px; font-weight: 700; color: #dcebff; background: rgba(0,0,0,0.28); padding: 5px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25); }
+    .player-loading { position: absolute; inset: 0; z-index: 4; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #fff; font-size: 13px; font-weight: 600; }
+    .player-loading.active { display: flex; }
+    .spinner-white { width: 38px; height: 38px; border: 3.5px solid rgba(255,255,255,0.22); border-top-color: #fff; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .meta { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+    #nowPlaying { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .wrap { max-width: 1200px; margin: 14px auto 32px; padding: 0 12px; }
+    .cat-section { margin-bottom: 20px; }
+    .cat-header { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; padding: 0 2px; }
+    .cat-title { font-size: 14px; font-weight: 700; }
+    .cat-count { font-size: 12px; color: var(--muted); }
+    .row-scroll { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; -webkit-overflow-scrolling: touch; }
+    .card { flex: 0 0 152px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; cursor: pointer; }
+    .thumb { position: relative; aspect-ratio: 16/10; background: #0d1424; display: grid; place-items: center; overflow: hidden; }
+    .thumb img { width: 100%; height: 100%; object-fit: contain; padding: 6px; display: block; }
+    .thumb .fallback-logo { font-weight: 900; font-size: 15px; color: #9ec5ff; background: rgba(10,77,255,0.22); border: 1px solid rgba(158,197,255,0.35); padding: 4px 10px; border-radius: 8px; }
+    .title { padding: 8px; font-size: 12px; font-weight: 600; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .sync-box { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 14px; display: grid; gap: 8px; text-align: center; }
+    .sync-box h2 { margin: 0; font-size: 17px; }
+    .sync-box p { margin: 0; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
-  <div class="box">
-    <h1>Panel DNPlus TV</h1>
-    <div class="grid">
-      <div><label>Host Xtream</label><input id="host" value="http://31.43.191.125:8080" /></div>
-      <div><label>Usuario</label><input id="user" value="vip71776376544" /></div>
-      <div><label>Contraseña</label><input id="pass" value="1c8d90129162" /></div>
-      <div><label>WhatsApp (sin +)</label><input id="whatsapp" value="595992536184" /></div>
-      <div><label>Telegram URL</label><input id="telegram" value="https://t.me/dnplus_tv" /></div>
-      <div>
-        <label>Filtro de idioma</label>
-        <select id="skipEnglish">
-          <option value="true" selected>Todo menos inglés</option>
-          <option value="false">Mostrar todo</option>
-        </select>
+  <header class="top-fixed">
+    <div class="brand-bar">
+      <div class="brand"><span class="badge">DN</span><span>DNPlus TV</span></div>
+      <input id="search" type="search" placeholder="Buscar canal, serie o película..." />
+    </div>
+    <nav class="icon-nav">
+      <button class="nav-btn active" data-sec="live" type="button">TV</button>
+      <button class="nav-btn" data-sec="series" type="button">SERIES</button>
+      <button class="nav-btn" data-sec="vod" type="button">VOD</button>
+      <button class="nav-btn sync-btn" id="syncBtn" type="button">↻ SYNC</button>
+    </nav>
+  </header>
+
+  <section class="player-fixed">
+    <div class="player-inner">
+      <div id="playerStage" class="player-stage">
+        <video id="player" controls autoplay playsinline></video>
+        <iframe id="playerIframe" class="player-iframe" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <button id="fsToggleBtn" class="fs-toggle-btn" type="button">⛶ TV</button>
+        <div id="playerSplash" class="player-splash">
+          <div class="dn-title">DNPlus TV</div>
+          <div class="dn-contact">Contactos: 0992536184</div>
+        </div>
+        <div id="playerLoading" class="player-loading">
+          <div class="spinner-white"></div>
+          <span id="loadingText">Cargando señal...</span>
+        </div>
+      </div>
+      <div class="meta">
+        <span id="nowPlaying">Esperando envío del panel</span>
+        <span id="countInfo">0 elementos</span>
       </div>
     </div>
+  </section>
 
-    <div class="row">
-      <button class="primary" id="saveBtn" type="button">Guardar en app</button>
-      <button id="exportBtn" type="button">Generar JSON</button>
-      <a class="btn" id="openAppBtn" href="tv_dnplus_espectadores.html" target="_blank" rel="noopener">Abrir espectadores</a>
-    </div>
-
-    <label>Configuración / Payload sincronizado</label>
-    <textarea id="jsonOut" readonly></textarea>
-    <div class="status" id="status"></div>
-
-    <div class="divider"></div>
-
-    <h2>Curador M3U / archivo.m3u (editar y excluir)</h2>
-    <div class="grid">
-      <div>
-        <label>Cargar archivo.m3u / .m3u8</label>
-        <input id="m3uFileInput" type="file" accept=".m3u,.m3u8,.txt" />
-      </div>
-      <div>
-        <label>Filtrar por categoría</label>
-        <select id="m3uCatFilter">
-          <option value="__ALL__">Todas las categorías</option>
-        </select>
-      </div>
-      <div>
-        <label>Buscar canal o URL</label>
-        <input id="m3uSearch" placeholder="Ej. Telefe, Novelas, workers.dev" />
-      </div>
-    </div>
-
-    <div class="row">
-      <button class="warn" id="excludeCatBtn" type="button">Excluir categoría</button>
-      <button id="includeCatBtn" type="button">Incluir categoría</button>
-      <button class="danger" id="removeExcludedBtn" type="button">Borrar excluidos</button>
-      <button class="primary" id="syncM3uBtn" type="button">Guardar y enviar solo buenos</button>
-      <button id="exportM3uBtn" type="button">Descargar M3U limpio</button>
-    </div>
-
-    <div class="stats" id="m3uStats">Sin lista M3U cargada.</div>
-    <div class="m3u-list" id="m3uList"></div>
-  </div>
+  <main class="wrap">
+    <div id="contentArea"></div>
+  </main>
 
   <script>
-    const KEY = "dnplus_active_config_v1";
-    const M3U_CURATED_KEY = "dnplus_panel_m3u_curated_v1";
-    const VIEWER_KEY = "dnplus_filme_recibidos_v1";
-    const BRIDGE_KEY = "dnplus_filme_envio_bridge_v1";
-    const SYNC_CHANNEL = "dnplus_filme_canal_v1";
+    (function () {
+      const VIEWER_ITEMS_KEY = "dnplus_filme_recibidos_v1";
+      const BRIDGE_KEY = "dnplus_filme_envio_bridge_v1";
+      const M3U_CURATED_KEY = "dnplus_panel_m3u_curated_v1";
+      const PANEL_CHANNELS_KEY = "dnplus_panel_channels_v2";
+      const SYNC_CHANNEL_NAME = "dnplus_filme_canal_v1";
+      const filmeBc = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel(SYNC_CHANNEL_NAME) : null;
 
-    const els = ["host", "user", "pass", "whatsapp", "telegram", "skipEnglish"].reduce((acc, id) => {
-      acc[id] = document.getElementById(id);
-      return acc;
-    }, {});
-    const jsonOut = document.getElementById("jsonOut");
-    const status = document.getElementById("status");
-    const m3uFileInput = document.getElementById("m3uFileInput");
-    const m3uCatFilter = document.getElementById("m3uCatFilter");
-    const m3uSearch = document.getElementById("m3uSearch");
-    const m3uListEl = document.getElementById("m3uList");
-    const m3uStatsEl = document.getElementById("m3uStats");
+      const state = { sec: "live", q: "", data: { live: [], series: [], vod: [] } };
+      const contentArea = document.getElementById("contentArea");
+      const playerStage = document.getElementById("playerStage");
+      const player = document.getElementById("player");
+      const playerIframe = document.getElementById("playerIframe");
+      const playerSplash = document.getElementById("playerSplash");
+      const playerLoading = document.getElementById("playerLoading");
+      const loadingText = document.getElementById("loadingText");
+      const nowPlaying = document.getElementById("nowPlaying");
+      const countInfo = document.getElementById("countInfo");
+      const fsToggleBtn = document.getElementById("fsToggleBtn");
 
-    const bc = (typeof BroadcastChannel !== "undefined") ? new BroadcastChannel(SYNC_CHANNEL) : null;
-    let m3uItems = [];
+      let hls = null;
+      let fallbackTimer = null;
 
-    function safeJsonParse(raw, fallback) {
-      try { return JSON.parse(raw); } catch (_) { return fallback; }
-    }
+      function classifySection(raw) {
+        const t = `${raw.sec || raw.tipo || ""} ${raw.cat || raw.category || ""} ${raw.titulo || raw.name || ""}`.toLowerCase();
+        if (/peli|cine|movie|film|vod|películas/.test(t)) return "vod";
+        if (/serie|temp|animad|novela|telenovela/.test(t)) return "series";
+        return "live";
+      }
 
-    function detectSec(category, name, url) {
-      const hay = `${category || ""} ${name || ""} ${url || ""}`.toLowerCase();
-      if (/peli|cine|movie|film|vod|películas/.test(hay)) return "vod";
-      if (/serie|temp|animad|novela|telenovela/.test(hay)) return "series";
-      return "live";
-    }
+      function normalizeItem(raw) {
+        if (!raw) return null;
+        const name = String(raw.name || raw.titulo || "").trim();
+        const url = String(raw.url || raw.origUrl || raw.shortUrl || "").trim();
+        if (!url) return null;
+        return {
+          name: name || "Canal",
+          logo: String(raw.logo || raw.img || "").trim(),
+          category: String(raw.category || raw.cat || "General").trim() || "General",
+          url,
+          sec: classifySection(raw)
+        };
+      }
 
-    const savedCfg = safeJsonParse(localStorage.getItem(KEY) || "{}", {});
-    Object.keys(els).forEach(k => {
-      if (savedCfg[k] !== undefined) els[k].value = String(savedCfg[k]);
-    });
+      function extractFromPanel() {
+        const keys = [BRIDGE_KEY, VIEWER_ITEMS_KEY, M3U_CURATED_KEY, PANEL_CHANNELS_KEY];
+        const list = [];
+        for (const k of keys) {
+          try {
+            const raw = localStorage.getItem(k);
+            if (!raw) continue;
+            const parsed = JSON.parse(raw);
+            if (k === M3U_CURATED_KEY && Array.isArray(parsed)) {
+              parsed.filter(x => x && !x.excluded).forEach(x => list.push(x));
+            } else if (Array.isArray(parsed)) list.push(...parsed);
+            else if (parsed && Array.isArray(parsed.items)) list.push(...parsed.items);
+            else if (parsed && parsed.item) list.push(parsed.item);
+          } catch (_) {}
+        }
+        return list.map(normalizeItem).filter(Boolean);
+      }
 
-    const savedM3u = safeJsonParse(localStorage.getItem(M3U_CURATED_KEY) || "[]", []);
-    if (Array.isArray(savedM3u)) m3uItems = savedM3u;
-
-    function readCfg() {
-      return {
-        host: els.host.value.trim(),
-        user: els.user.value.trim(),
-        pass: els.pass.value.trim(),
-        whatsapp: els.whatsapp.value.trim(),
-        telegram: els.telegram.value.trim(),
-        skipEnglish: els.skipEnglish.value === "true"
-      };
-    }
-
-    function broadcastConfigAndItems(items) {
-      const payload = {
-        type: "DNPLUS_FILME_SYNC",
-        config: readCfg(),
-        items: items,
-        ts: Date.now()
-      };
-      try {
-        localStorage.setItem(KEY, JSON.stringify(payload.config));
-        localStorage.setItem(VIEWER_KEY, JSON.stringify(items));
-        localStorage.setItem(BRIDGE_KEY, JSON.stringify(payload));
-      } catch (_) {}
-      if (bc) { try { bc.postMessage(payload); } catch (_) {} }
-      try {
-        if (window.opener && !window.opener.closed) window.opener.postMessage(payload, "*");
-        if (window.parent && window.parent !== window) window.parent.postMessage(payload, "*");
-      } catch (_) {}
-      return payload;
-    }
-
-    document.getElementById("saveBtn").onclick = () => {
-      const cfg = readCfg();
-      const buenos = getActiveViewerItems();
-      const payload = broadcastConfigAndItems(buenos);
-      jsonOut.value = JSON.stringify(payload.config, null, 2);
-      status.textContent = `Config guardada y sincronizada (${buenos.length} canales activos).`;
-    };
-
-    document.getElementById("exportBtn").onclick = async () => {
-      const txt = JSON.stringify(readCfg(), null, 2);
-      jsonOut.value = txt;
-      try { await navigator.clipboard.writeText(txt); status.textContent = "JSON copiado."; }
-      catch (_) { status.textContent = "JSON listo para copiar."; }
-    };
-
-    function parseM3U(text) {
-      const lines = String(text || "").split(/\r?\n/);
-      const out = [];
-      let pending = null;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-        if (line.startsWith("#EXTINF:")) {
-          const groupMatch = line.match(/group-title="([^"]*)"/i);
-          const logoMatch = line.match(/tvg-logo="([^"]*)"/i);
-          const comma = line.lastIndexOf(",");
-          const title = comma >= 0 ? line.slice(comma + 1).trim() : "Canal";
-          pending = {
-            id: "m3u_" + i + "_" + Math.random().toString(36).slice(2, 7),
-            name: title || "Canal",
-            category: (groupMatch && groupMatch[1].trim()) || "General",
-            logo: (logoMatch && logoMatch[1].trim()) || "",
-            url: "",
-            excluded: false
-          };
-        } else if (!line.startsWith("#")) {
-          if (pending) {
-            pending.url = line;
-            out.push(pending);
-            pending = null;
-          } else if (/^https?:\/\//i.test(line)) {
-            out.push({
-              id: "m3u_" + i + "_" + Math.random().toString(36).slice(2, 7),
-              name: "Canal " + (out.length + 1),
-              category: "General",
-              logo: "",
-              url: line,
-              excluded: false
-            });
+      function replaceCatalog(items, msg) {
+        const next = { live: [], series: [], vod: [] };
+        for (const it of items) {
+          const bucket = next[it.sec] || next.live;
+          if (!bucket.some(x => x.url === it.url && x.name.toLowerCase() === it.name.toLowerCase())) {
+            bucket.push(it);
           }
         }
-      }
-      return out;
-    }
-
-    function persistOnlyStorage() {
-      try { localStorage.setItem(M3U_CURATED_KEY, JSON.stringify(m3uItems)); } catch (_) {}
-      updateStats();
-    }
-
-    function persistAndRender() {
-      persistOnlyStorage();
-      refreshCatFilter();
-      renderM3UList();
-    }
-
-    function updateStats() {
-      const total = m3uItems.length;
-      const excludedCount = m3uItems.filter(x => x.excluded).length;
-      const activeCount = total - excludedCount;
-      m3uStatsEl.textContent = `Total: ${total} · Activos (buenos): ${activeCount} · Excluidos: ${excludedCount}`;
-    }
-
-    function refreshCatFilter() {
-      const prev = m3uCatFilter.value;
-      const cats = Array.from(new Set(m3uItems.map(x => x.category || "General"))).sort((a, b) => a.localeCompare(b));
-      m3uCatFilter.innerHTML = '<option value="__ALL__">Todas las categorías</option>';
-      cats.forEach(c => {
-        const opt = document.createElement("option");
-        opt.value = c;
-        opt.textContent = c;
-        m3uCatFilter.appendChild(opt);
-      });
-      if (cats.includes(prev) || prev === "__ALL__") m3uCatFilter.value = prev;
-    }
-
-    function getFilteredItems() {
-      const cat = m3uCatFilter.value;
-      const q = m3uSearch.value.trim().toLowerCase();
-      return m3uItems.filter(it => {
-        if (cat !== "__ALL__" && (it.category || "General") !== cat) return false;
-        if (!q) return true;
-        return `${it.name} ${it.category} ${it.url}`.toLowerCase().includes(q);
-      });
-    }
-
-    function getActiveViewerItems() {
-      const seen = new Set();
-      const out = [];
-      for (const it of m3uItems) {
-        const url = String(it.url || "").trim();
-        if (it.excluded || !/^https?:\/\//i.test(url)) continue;
-        const key = `${String(it.name || "").toLowerCase()}|${url}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const cat = String(it.category || "General").trim() || "General";
-        out.push({
-          titulo: it.name,
-          name: it.name,
-          cat,
-          category: cat,
-          img: it.logo || "",
-          logo: it.logo || "",
-          url,
-          sec: detectSec(cat, it.name, url)
-        });
-      }
-      return out;
-    }
-
-    function renderM3UList() {
-      updateStats();
-      const visible = getFilteredItems();
-      m3uListEl.innerHTML = "";
-      if (!visible.length) {
-        m3uListEl.innerHTML = '<div class="stats">No hay canales para mostrar con este filtro.</div>';
-        return;
+        state.data = next;
+        const total = next.live.length + next.series.length + next.vod.length;
+        nowPlaying.textContent = msg || (total ? `Sincronizado (${total} canales)` : "Esperando envío del panel");
+        renderMedia();
       }
 
-      visible.slice(0, 250).forEach(item => {
-        const card = document.createElement("div");
-        card.className = "m3u-item" + (item.excluded ? " excluded" : "");
+      function applyPayload(payload) {
+        if (!payload) return;
+        const rawList = Array.isArray(payload) ? payload : (Array.isArray(payload.items) ? payload.items : (payload.item ? [payload.item] : []));
+        const items = rawList.map(normalizeItem).filter(Boolean);
+        if (items.length) replaceCatalog(items, `Sincronizado (${items.length} canales)`);
+      }
 
-        const head = document.createElement("div");
-        head.className = "m3u-head";
-        head.innerHTML = `<span>${item.excluded ? '<span class="pill off">EXCLUIDO</span>' : '<span class="pill">ACTIVO</span>'} · ${item.category}</span>`;
+      function clearIframe() {
+        clearTimeout(fallbackTimer);
+        player.dataset.fallbackUrl = "";
+        playerIframe.classList.remove("active");
+        playerIframe.removeAttribute("src");
+      }
 
-        const actions = document.createElement("div");
-        actions.className = "row";
+      function showIframe(url) {
+        clearTimeout(fallbackTimer);
+        if (hls) { hls.destroy(); hls = null; }
+        player.pause();
+        player.removeAttribute("src");
+        playerIframe.src = url;
+        playerIframe.classList.add("active");
+        playerIframe.onload = () => playerLoading.classList.remove("active");
+        fallbackTimer = setTimeout(() => playerLoading.classList.remove("active"), 2000);
+      }
 
-        const toggleBtn = document.createElement("button");
-        toggleBtn.type = "button";
-        toggleBtn.className = item.excluded ? "primary" : "warn";
-        toggleBtn.textContent = item.excluded ? "Incluir" : "Excluir";
-        toggleBtn.onclick = () => {
-          item.excluded = !item.excluded;
-          persistAndRender();
+      function playUrl(url, title) {
+        if (!url) return;
+        clearIframe();
+        nowPlaying.textContent = "Reproduciendo: " + title;
+        playerSplash.classList.add("hidden");
+        loadingText.textContent = "Cargando señal...";
+        playerLoading.classList.add("active");
+        if (hls) { hls.destroy(); hls = null; }
+
+        const isWorker = /workers\.dev/i.test(url);
+        player.dataset.fallbackUrl = isWorker ? url : "";
+
+        if ((/\.m3u8($|[?#])/i.test(url) || isWorker) && window.Hls && Hls.isSupported()) {
+          hls = new Hls({ manifestLoadingTimeOut: 9000, levelLoadingTimeOut: 9000 });
+          hls.loadSource(url);
+          hls.attachMedia(player);
+          hls.on(Hls.Events.MANIFEST_PARSED, () => player.play().catch(() => {}));
+          hls.on(Hls.Events.ERROR, (_, d) => { if (d && d.fatal && isWorker) showIframe(url); });
+          if (isWorker) fallbackTimer = setTimeout(() => { if (player.readyState < 2) showIframe(url); }, 5000);
+        } else {
+          player.src = url;
+          player.play().catch(() => { if (isWorker) showIframe(url); });
+        }
+      }
+
+      player.addEventListener("playing", () => { clearTimeout(fallbackTimer); playerLoading.classList.remove("active"); });
+      player.addEventListener("error", () => { if (player.dataset.fallbackUrl) showIframe(player.dataset.fallbackUrl); });
+
+      function renderMedia() {
+        const q = state.q.trim().toLowerCase();
+        const items = (state.data[state.sec] || []).filter(it => !q || `${it.name} ${it.category}`.toLowerCase().includes(q));
+        const groups = new Map();
+        for (const it of items) {
+          if (!groups.has(it.category)) groups.set(it.category, []);
+          groups.get(it.category).push(it);
+        }
+        contentArea.innerHTML = "";
+        if (!groups.size) {
+          contentArea.innerHTML = `<div class="sync-box"><h2>Sin canales</h2><p>Enviá los canales desde el panel y tocá <strong>SYNC</strong>.</p></div>`;
+          countInfo.textContent = "0 elementos";
+          return;
+        }
+        for (const [cat, list] of groups.entries()) {
+          const secEl = document.createElement("section");
+          secEl.className = "cat-section";
+          secEl.innerHTML = `<div class="cat-header"><span class="cat-title">${cat}</span><span class="cat-count">${list.length}</span></div>`;
+          const row = document.createElement("div");
+          row.className = "row-scroll";
+          for (const it of list) {
+            const card = document.createElement("div");
+            card.className = "card";
+            card.innerHTML = `<div class="thumb">${it.logo ? `<img src="${it.logo}" alt="${it.name}" onerror="this.remove()">` : `<span class="fallback-logo">DN</span>`}</div><div class="title">${it.name}</div>`;
+            card.onclick = () => playUrl(it.url, it.name);
+            row.appendChild(card);
+          }
+          secEl.appendChild(row);
+          contentArea.appendChild(secEl);
+        }
+        countInfo.textContent = `${items.length} elementos · ${groups.size} categorías`;
+      }
+
+      function syncFromPanel() {
+        const items = extractFromPanel();
+        replaceCatalog(items, items.length ? `Sincronizado (${items.length} canales)` : "Esperando envío del panel");
+      }
+
+      fsToggleBtn.onclick = () => {
+        const target = playerIframe.classList.contains("active") ? playerIframe : playerStage;
+        if (document.fullscreenElement) {
+          document.exitFullscreen().catch(() => {});
+        } else if (target.requestFullscreen) {
+          target.requestFullscreen().catch(() => {});
+        } else if (player.webkitEnterFullscreen) {
+          player.webkitEnterFullscreen();
+        }
+      };
+
+      document.querySelectorAll(".nav-btn[data-sec]").forEach(btn => {
+        btn.onclick = () => {
+          state.sec = btn.dataset.sec;
+          document.querySelectorAll(".nav-btn[data-sec]").forEach(b => b.classList.toggle("active", b === btn));
+          renderMedia();
         };
-
-        const delBtn = document.createElement("button");
-        delBtn.type = "button";
-        delBtn.className = "danger";
-        delBtn.textContent = "Quitar";
-        delBtn.onclick = () => {
-          m3uItems = m3uItems.filter(x => x.id !== item.id);
-          persistAndRender();
-        };
-
-        actions.appendChild(toggleBtn);
-        actions.appendChild(delBtn);
-        head.appendChild(actions);
-
-        const fields = document.createElement("div");
-        fields.className = "m3u-fields";
-
-        const makeInp = (val, ph, onCommit) => {
-          const inp = document.createElement("input");
-          inp.value = val;
-          inp.placeholder = ph;
-          inp.onchange = () => { onCommit(inp.value); persistOnlyStorage(); };
-          return inp;
-        };
-
-        fields.appendChild(makeInp(item.name, "Nombre", v => { item.name = v.trim() || "Canal"; }));
-        fields.appendChild(makeInp(item.category, "Categoría", v => { item.category = v.trim() || "General"; refreshCatFilter(); }));
-        fields.appendChild(makeInp(item.logo, "URL logo", v => { item.logo = v.trim(); }));
-        fields.appendChild(makeInp(item.url, "URL stream", v => { item.url = v.trim(); }));
-
-        card.appendChild(head);
-        card.appendChild(fields);
-        m3uListEl.appendChild(card);
       });
-    }
-
-    m3uFileInput.onchange = async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const text = await file.text();
-      m3uItems = parseM3U(text);
-      persistAndRender();
-      status.textContent = `Cargados ${m3uItems.length} canales desde ${file.name}.`;
-    };
-
-    m3uCatFilter.onchange = renderM3UList;
-    m3uSearch.oninput = renderM3UList;
-
-    document.getElementById("excludeCatBtn").onclick = () => {
-      const cat = m3uCatFilter.value;
-      m3uItems.forEach(it => {
-        if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = true;
+      document.getElementById("syncBtn").onclick = syncFromPanel;
+      document.getElementById("search").oninput = e => { state.q = e.target.value; renderMedia(); };
+      if (filmeBc) filmeBc.onmessage = ev => { if (ev && ev.data) applyPayload(ev.data); };
+      window.addEventListener("message", ev => {
+        let p = ev.data;
+        if (typeof p === "string") { try { p = JSON.parse(p); } catch (_) { return; } }
+        if (p && (p.type === "DNPLUS_SYNC" || p.type === "DNPLUS_FILME_SYNC" || p.items || p.item)) applyPayload(p);
       });
-      persistAndRender();
-      status.textContent = cat === "__ALL__" ? "Todas las categorías excluidas." : `Categoría "${cat}" excluida.`;
-    };
-
-    document.getElementById("includeCatBtn").onclick = () => {
-      const cat = m3uCatFilter.value;
-      m3uItems.forEach(it => {
-        if (cat === "__ALL__" || (it.category || "General") === cat) it.excluded = false;
+      window.addEventListener("storage", e => {
+        if ([VIEWER_ITEMS_KEY, BRIDGE_KEY, M3U_CURATED_KEY, PANEL_CHANNELS_KEY].includes(e.key)) syncFromPanel();
       });
-      persistAndRender();
-      status.textContent = cat === "__ALL__" ? "Todas las categorías incluidas." : `Categoría "${cat}" incluida.`;
-    };
 
-    document.getElementById("removeExcludedBtn").onclick = () => {
-      const before = m3uItems.length;
-      m3uItems = m3uItems.filter(it => !it.excluded);
-      persistAndRender();
-      status.textContent = `Eliminados ${before - m3uItems.length} canales excluidos.`;
-    };
-
-    document.getElementById("syncM3uBtn").onclick = () => {
-      const buenos = getActiveViewerItems();
-      broadcastConfigAndItems(buenos);
-      jsonOut.value = JSON.stringify(buenos.slice(0, 20), null, 2);
-      status.textContent = `Enviados ${buenos.length} canales buenos a Espectadores.`;
-    };
-
-    document.getElementById("exportM3uBtn").onclick = () => {
-      const buenos = getActiveViewerItems();
-      if (!buenos.length) {
-        status.textContent = "No hay canales activos para exportar.";
-        return;
-      }
-      const lines = ["#EXTM3U"];
-      buenos.forEach(it => {
-        lines.push(`#EXTINF:-1 tvg-logo="${it.img || ""}" group-title="${it.category || "General"}",${it.name}`);
-        lines.push(it.url);
-      });
-      const blob = new Blob([lines.join("\n") + "\n"], { type: "application/x-mpegURL;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "lista_curada_dnplus.m3u";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 200);
-      status.textContent = `Descargado lista_curada_dnplus.m3u (${buenos.length} canales).`;
-    };
-
-    refreshCatFilter();
-    renderM3UList();
+      syncFromPanel();
+    })();
   </script>
 </body>
 </html>
